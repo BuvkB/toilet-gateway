@@ -72,7 +72,7 @@ adb install -r toilet-bridge-0.3.0.apk
 4. 点击「**扫描附近蓝牙设备**」找到你家的马桶，点击「**绑定此设备**」（会自动填入 MAC 并保存重连）。
 5. 当顶部状态条变成绿色 `READY` 即表示加密握手与配对成功，开始实时同步马桶 DP 数据。
 
-> 关于如何获取马桶的 `localKey` 和 `deviceId`：可通过涂鸦智能/京东小家 App 的云端接口或抓包/云开发 API 获取自己名下设备的 `localKey`。请只用于你自己的设备。
+> 关于如何获取马桶的 `localKey` 和 `deviceId`：只能从京东小家抓包获取，见下方「如何获取 localKey」。请只用于你自己的设备。
 
 ## 接入 Home Assistant
 
@@ -106,10 +106,14 @@ adb install -r toilet-bridge-0.3.0.apk
 
 ## 如何获取 `localKey`（简要指引）
 
-涂鸦系蓝牙设备（含京东小家生态）的 BLE 握手需要一个 16 位 ASCII 的 `localKey` 与 `deviceId`。常见获取途径：
-1. 使用涂鸦开发者平台的云端 OpenAPI（用自己账号绑定设备后查询设备详情 `local_key` 字段）。
-2. 在自有安卓设备上对官方控制 App（如京东小家）做 HTTPS 抓包或云登录响应解析，获取名下设备列表中的 `localKey` 与 `devId`。
-3. 把获取到的这两个值填入 APK 的图形设置页即可，**切勿把包含你个人 `localKey` 的 `local.properties` 提交到公开仓库**。
+先说清楚：这马桶在京东小家生态里，和涂鸦智能 App 没关系，配不进去。底层是京东魔改的涂鸦 ThingClips 协议，所以网上「涂鸦开发者平台拿 localKey」的教程对它没用，只能从京东小家抓包拿。实际方法：
+
+1. 电脑装 mitmproxy（`pip install mitmproxy`），跑 `mitmdump -w mitm.flows` 开始抓。
+2. 安卓手机和电脑连同一个 WiFi，手机开 USB 调试连电脑，用 adb 把手机代理指到电脑：`adb shell settings put global http_proxy <电脑IP>:8080`。再把 mitmproxy 的 CA 证书装到手机上（浏览器打开 mitm.it 下载安装，装成用户证书）。京东小家信任用户证书，HTTPS 能解开，不用 root。抓完记得清代理：`adb shell settings delete global http_proxy`。
+3. 打开京东小家，先退出登录，再用京东快捷登录重新登进去，然后点进马桶的设备页。已登录状态下抓不到，要的东西在登录响应里。
+4. `deviceId` 在 `jdsmart.house.getAllDevices` 接口响应里，马桶那条的 deviceId 字段。
+5. `localKey` 在 `a1.tuyacn.com/api.json` 的加密响应里（result 字段 base64）。解密需要登录响应里的 ecode，再调用京东小家 APK 里 ThingClips 安全库的 `SecureNativeApi.getEncryptoKey(requestId, ecode)` 算密钥，AES 解开响应即得 localKey。这步最硬，可以把 flows 文件和京东小家 APK 丢给 AI 照这个思路解。
+6. 两个值填入 APK 图形设置页即可，**切勿把包含你个人 `localKey` 的文件提交到公开仓库**。
 
 ## 自行本地编译（跨平台脚本）
 
